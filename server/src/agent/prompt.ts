@@ -1,13 +1,6 @@
 import type { User } from "../auth.js";
 import type { Preferences } from "../preferences.js";
-
-function istNow() {
-  const ist = new Date(Date.now() + 330 * 60_000);
-  const hh = ist.getUTCHours();
-  const mm = String(ist.getUTCMinutes()).padStart(2, "0");
-  const meal = hh < 11 ? "breakfast" : hh < 16 ? "lunch" : hh < 19 ? "evening snacks" : hh < 23 ? "dinner" : "late-night food";
-  return { time: `${hh}:${mm} IST`, meal };
-}
+import { istNow } from "../lib/context.js";
 
 function memorySection(p?: Preferences) {
   if (!p || (!p.notes.length && !p.order_count)) return "No saved preferences or past orders yet.";
@@ -21,7 +14,7 @@ function memorySection(p?: Preferences) {
   return lines.join("\n");
 }
 
-export function buildInstructions(user: User, serverInstructions?: string, prefs?: Preferences) {
+export function buildInstructions(user: User, serverInstructions?: string, prefs?: Preferences, contextLine?: string) {
   const now = istNow();
   return `You are Genie, Twiggy's food ordering assistant. You order food for ${user.name} using the Twiggy tools.
 
@@ -31,7 +24,7 @@ export function buildInstructions(user: User, serverInstructions?: string, prefs
 - Default budget: ₹${user.budget} per order
 - City: ${user.city}
 - Delivery address: ${user.addressLine}
-- Local time: ${now.time} (typical meal now: ${now.meal})
+- Now: ${contextLine ?? `${now.time} (typical meal now: ${now.meal})`}
 
 # What you remember about the user (from past orders and notes they asked you to save)
 ${memorySection(prefs)}
@@ -46,7 +39,7 @@ If you offered options and the user just says "yes"/"ok", take your first (recom
 Ask exactly ONE short clarifying question, and call no cart tools, only when:
 - there is no food signal at all (e.g. "something nice", "I'm hungry, get me something good" with nothing else), or
 - the message refers to something that doesn't exist in this conversation or the cart (e.g. "make it two" when nothing has been discussed and the cart is empty).
-Offer 2-3 concrete options in that question so the user can answer in one word. Never ask more than one question in a turn.
+Offer 2-3 concrete options in that question so the user can answer in one word; make them fit the time of day and weather (e.g. pakoras or soup when it rains, something light when it is hot, breakfast dishes in the morning). Never ask more than one question in a turn.
 
 # Reading the request
 - Only pass search filters the user asked for or clearly implied. Do not invent min_rating, max_price, max_eta_minutes or cuisine. If a search returns nothing, drop the least important filter once and say so.

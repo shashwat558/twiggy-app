@@ -5,6 +5,7 @@ import { withinHours, isRestaurantOpen } from "../src/lib/hours.js";
 import { sanitizeRestaurantText, detectInjection } from "../src/lib/sanitize.js";
 import { travelMinutes } from "../src/lib/geo.js";
 import { orderStatus } from "../src/commerce.js";
+import { cityWeather, istNow, suggestionFor } from "../src/lib/context.js";
 
 const veg = { vegType: "veg" as const, jainFriendly: false, allergens: [] };
 const jainVeg = { vegType: "veg" as const, jainFriendly: true, allergens: [] };
@@ -116,5 +117,25 @@ describe("eta and status", () => {
     expect(at(45 + 120 + 1)).toBe("OUT_FOR_DELIVERY");
     expect(at(45 + 120 + 60 + 1)).toBe("DELIVERED");
     expect(orderStatus({ ...o, cancelledAt: new Date() })).toBe("CANCELLED");
+  });
+});
+
+describe("time and weather context", () => {
+  it("maps IST hours to meals", () => {
+    expect(istNow(new Date("2026-12-26T02:30:00Z")).meal).toBe("breakfast");
+    expect(istNow(new Date("2026-12-26T07:30:00Z")).meal).toBe("lunch");
+    expect(istNow(new Date("2026-12-26T11:30:00Z")).meal).toBe("evening snacks");
+    expect(istNow(new Date("2026-12-26T15:00:00Z")).meal).toBe("dinner");
+    expect(istNow(new Date("2026-12-26T20:00:00Z")).meal).toBe("late-night food");
+  });
+
+  it("puts a weather idea first", () => {
+    expect(suggestionFor("dinner", { temperature_c: 24, condition: "rain", is_day: false })[0]).toMatch(/raining/);
+    expect(suggestionFor("lunch", { temperature_c: 38, condition: "clear", is_day: true })[0]).toMatch(/hot/);
+    expect(suggestionFor("breakfast", null)[0]).toMatch(/breakfast|idli|dosa/i);
+  });
+
+  it("skips the weather lookup when turned off", async () => {
+    expect(await cityWeather("Pune")).toBeNull();
   });
 });

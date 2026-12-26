@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import ToolCard, { toolData, toolNameOf, type ToolPart } from "./ToolCard";
 import PreviewCard, { type Preview } from "./PreviewCard";
-import type { Profile } from "../lib/api";
+import { api, type Profile } from "../lib/api";
+import { speak, stopSpeaking, useVoiceInput, voiceInputSupported, voiceOutputSupported } from "../lib/voice";
 
 type Meta = { model?: string; latencyMs?: number; usage?: { inputTokens?: number; outputTokens?: number }; costUsd?: number };
 
-const SUGGESTIONS = [
-  "Something spicy under ₹300, arriving in 30 minutes",
-  "Order whatever Spice House 7 recommends",
-  "Paneer biryani for two",
-  "Kuch halka sa khana hai, budget ₹250",
-];
+type Context = { time: string; meal: string; weather: { temperature_c: number; condition: string } | null; suggestions: string[] };
+
+const EXAMPLES = ["Something spicy under ₹300, arriving in 30 minutes", "Order whatever Spice House 7 recommends", "Kuch halka sa khana hai, budget ₹250"];
+
+const WEATHER_ICON: Record<string, string> = { rain: "🌧️", storm: "⛈️", cloudy: "⛅", clear: "☀️", fog: "🌫️" };
 
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "view_cart", "place_order", "cancel_order", "track_order", "save_preference", "forget_preference"]);
 
@@ -49,6 +49,35 @@ export default function Chat({ profile, token, onToolActivity }: { profile: Prof
   const [input, setInput] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
   const busy = status === "submitted" || status === "streaming";
+  const [ctx, setCtx] = useState<Context | null>(null);
+  const [speakOn, setSpeakOn] = useState(() => localStorage.getItem("genie.speak") === "1");
+  const prevStatus = useRef(status);
+
+  useEffect(() => {
+    api<Context>("/me/context")
+      .then(setCtx)
+      .catch(() => {});
+  }, [profile.id]);
+
+  useEffect(() => {
+    localStorage.setItem("genie.speak", speakOn ? "1" : "0");
+    if (!speakOn) stopSpeaking();
+  }, [speakOn]);
+
+  const voice = useVoiceInput(
+    useCallback((text: string) => send(text), []),
+    useCallback((text: string) => setInput(text), []),
+  );
+
+  useEffect(() => {
+    const was = prevStatus.current;
+    prevStatus.current = status;
+    if (!speakOn || status !== "ready" || (was !== "streaming" && was !== "submitted")) return;
+    const last = messages[messages.length - 1];
+    if (last?.role !== "assistant") return;
+    const text = last.parts.map((p: any) => (p.type === "text" ? p.text : "")).join(" ");
+    speak(text, voice.lang);
+  }, [status, speakOn, messages, voice.lang]);
 
   useEffect(() => {
     if (status === "ready" || status === "error") localStorage.setItem(storageKey(profile), JSON.stringify(messages.slice(-60)));
@@ -84,9 +113,13 @@ export default function Chat({ profile, token, onToolActivity }: { profile: Prof
     return afterPreview ? null : id;
   }, [messages]);
 
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+
   function send(text: string) {
     const t = text.trim();
-    if (!t || busy) return;
+    if (!t || busyRef.current) return;
+    stopSpeaking();
     clearError();
     void sendMessage({ text: t });
     setInput("");
@@ -106,6 +139,22 @@ export default function Chat({ profile, token, onToolActivity }: { profile: Prof
             <div className="text-xs text-stone-500">Orders from Twiggy · checks your diet and allergies in code</div>
           </div>
         </div>
+        <div className="flex items-center gap-3">
+          {ctx && (
+            <span className="hidden sm:inline rounded-full bg-stone-100 px-2.5 py-1 text-xs text-stone-600" title={`${ctx.time} in ${profile.city}`}>
+              {ctx.weather ? `${WEATHER_ICON[ctx.weather.condition] ?? ""} ${ctx.weather.temperature_c}°C · ` : ""}
+              {ctx.meal}
+            </span>
+          )}
+          {voiceOutputSupported && (
+            <button
+              onClick={() => setSpeakOn((v) => !v)}
+              className={`text-sm ${speakOn ? "text-orange-600" : "text-stone-400 hover:text-stone-700"}`}
+              title={speakOn ? "Stop reading replies aloud" : "Read replies aloud"}
+            >
+              {speakOn ? "🔊" : "🔈"}
+            </button>
+          )}
         {messages.length > 0 && (
           <button
             onClick={() => {
@@ -118,6 +167,7 @@ export default function Chat({ profile, token, onToolActivity }: { profile: Prof
             New chat
           </button>
         )}
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
@@ -125,7 +175,7 @@ export default function Chat({ profile, token, onToolActivity }: { profile: Prof
           <div className="mx-auto mt-10 max-w-md text-center">
             <p className="text-stone-600">Hi {profile.name.split(" ")[0]}! What are you in the mood for?</p>
             <div className="mt-4 grid gap-2">
-              {SUGGESTIONS.map((s) => (
+              {[...(ctx?.suggestions ?? []), ...EXAMPLES].slice(0, 5).map((s) => (
                 <button key={s} onClick={() => send(s)} className="rounded-lg border border-stone-200 px-3 py-2 text-left text-sm text-stone-700 hover:border-orange-300 hover:bg-orange-50">
                   {s}
                 </button>
@@ -211,11 +261,32 @@ export default function Chat({ profile, token, onToolActivity }: { profile: Prof
         }}
         className="flex gap-2 border-t border-stone-100 p-3"
       >
+        {voiceInputSupported && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => (voice.listening ? voice.stop() : voice.start())}
+              disabled={busy}
+              className={`h-10 w-10 rounded-full text-lg ${voice.listening ? "animate-pulse bg-red-500 text-white" : "bg-stone-100 hover:bg-stone-200"} disabled:opacity-50`}
+              title={voice.listening ? "Stop listening" : "Speak your order"}
+            >
+              🎤
+            </button>
+            <button
+              type="button"
+              onClick={() => voice.setLang(voice.lang === "en-IN" ? "hi-IN" : "en-IN")}
+              className="w-8 text-xs text-stone-500 hover:text-stone-900"
+              title="Voice language: English or Hindi"
+            >
+              {voice.lang === "en-IN" ? "EN" : "हि"}
+            </button>
+          </div>
+        )}
         <input
           id="genie-input"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="e.g. veg thali under ₹250, no peanuts"
+          placeholder={voice.listening ? "Listening…" : "e.g. veg thali under ₹250, no peanuts"}
           className="flex-1 rounded-xl border border-stone-300 px-4 py-2.5 text-sm outline-none focus:border-orange-500"
           autoFocus
         />

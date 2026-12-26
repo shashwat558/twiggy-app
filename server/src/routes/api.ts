@@ -9,6 +9,7 @@ import { CITIES, DIETS, normalizeAllergens, normalizeCity, normalizeDiet } from 
 import { bearer, hashPassword, publicProfile, signToken, userFromToken, verifyPassword, type User } from "../auth.js";
 import * as commerce from "../commerce.js";
 import * as prefs from "../preferences.js";
+import { orderingContext } from "../lib/context.js";
 
 type Env = { Variables: { user: User } };
 
@@ -279,3 +280,5 @@ api.get("/me/orders/:id/events", async (c) => {
     }
   });
 });
+
+api.get("/me/context", async (c) => c.json(await orderingContext(c.get("user").city)));

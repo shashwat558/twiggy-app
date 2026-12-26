@@ -7,6 +7,7 @@ import { sessionConstraints, sessionDishProblems } from "./session.js";
 import { userText } from "./messages.js";
 import { compactCart, compactMenu, compactSearch } from "./compact.js";
 import { getPreferences } from "../preferences.js";
+import { describeContext, orderingContext } from "../lib/context.js";
 
 import { languageModel, MAX_RETRIES, MODEL_ID, PRICE_IN_PER_M, PRICE_OUT_PER_M } from "./model.js";
 
@@ -167,8 +168,8 @@ export async function openGenie(user: User, token: string): Promise<GenieSession
     transport: { type: "http", url: mcpUrl(), headers: { authorization: `Bearer ${token}` } },
     clientName: "genie",
   });
-  const [rawTools, prefs] = await Promise.all([client.tools(), getPreferences(user).catch(() => undefined)]);
-  return { client, tools: wrapTools(rawTools), instructions: buildInstructions(user, client.instructions, prefs) };
+  const [rawTools, prefs, ctx] = await Promise.all([client.tools(), getPreferences(user).catch(() => undefined), orderingContext(user.city)]);
+  return { client, tools: wrapTools(rawTools), instructions: buildInstructions(user, client.instructions, prefs, describeContext(ctx)) };
 }
 
 export function streamGenie(session: GenieSession, messages: ModelMessage[], onDone?: () => void) {

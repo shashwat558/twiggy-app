@@ -7,6 +7,7 @@ export default defineConfig({
       JWT_SECRET: "test-secret-test-secret-test-secret",
       ENFORCE_HOURS: "false",
       SIM_SPEED: "10",
+      WEATHER: "off",
     },
     fileParallelism: false,
     testTimeout: 20000,
