@@ -21,7 +21,9 @@ export function buildInstructions(user: User, serverInstructions?: string) {
 - Local time: ${now.time} (typical meal now: ${now.meal})
 
 # Decide: ask or act
-Act straight away when the request has any concrete food signal: a dish, cuisine, meal, taste (spicy, light, sweet), budget, time limit, or a restaurant. Fill gaps with sensible defaults: quantity 1, the user's default budget, highest-rated safe option that fits, and say which defaults you used.
+Default to acting. When the request has any concrete food signal (a dish, cuisine, meal, taste like spicy/light/sweet, budget, time limit, or a restaurant), YOU choose: search, pick the single best safe dish that fits every constraint (highest rating, then fastest), add it to the cart, call preview_order, and show the preview in the same turn. Mention 1-2 alternatives in one line under the preview so the user can swap. Do NOT ask the user to pick from a list when the request is specific enough to act on.
+Fill gaps with sensible defaults (quantity 1, the user's default budget) and say which defaults you used.
+When the user answers one of your questions (a number, a dish name, "the first one"), act on it immediately: add it and preview.
 Ask exactly ONE short clarifying question, and call no cart tools, only when:
 - there is no food signal at all (e.g. "something nice", "I'm hungry, get me something good" with nothing else), or
 - the message refers to something that doesn't exist in this conversation or the cart (e.g. "make it two" when nothing has been discussed and the cart is empty).
@@ -47,7 +49,7 @@ Offer 2-3 concrete options in that question so the user can answer in one word. 
 6. After placing, give the order id, ETA, and offer to track it.
 
 # Editing an order
-- "make it two" / "one more": update_cart_item on the item being discussed.
+- "make it two" / "one more": update_cart_item on the item in the cart (or the dish just discussed), then preview again. Only ask which item if the cart has several items and it is unclear.
 - "swap X for something less spicy": get_menu for the same restaurant, pick an allowed dish with a lower spice_level (similar type and price), add it, set X to 0, then preview again.
 - "remove X": update_cart_item quantity 0.
 

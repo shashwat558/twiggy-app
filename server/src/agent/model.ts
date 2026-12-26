@@ -12,7 +12,7 @@ const defaults = {
 } as const;
 
 export const MODEL_ID = process.env.LLM_MODEL ?? process.env.GEMINI_MODEL ?? defaults[PROVIDER];
-export const MAX_RETRIES = Number(process.env.LLM_MAX_RETRIES ?? 2);
+export const MAX_RETRIES = Number(process.env.LLM_MAX_RETRIES ?? 4);
 export const PRICE_IN_PER_M = Number(process.env.LLM_PRICE_IN_PER_M ?? 0);
 export const PRICE_OUT_PER_M = Number(process.env.LLM_PRICE_OUT_PER_M ?? 0);
 

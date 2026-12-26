@@ -234,20 +234,18 @@ export async function addToCart(user: User, dishId: string, quantity = 1, replac
     });
   }
 
-  const rows = await cartRows(user.id);
+  if (replaceCart) await db.delete(schema.cartItems).where(eq(schema.cartItems.userId, user.id));
+  const rows = replaceCart ? [] : await cartRows(user.id);
   const other = rows.find((r) => r.restaurant.id !== restaurant.id);
   if (other) {
-    if (!replaceCart) {
-      throw new CommerceError(
-        "cart_has_other_restaurant",
-        `Your cart has items from ${other.restaurant.name}. A cart can hold one restaurant; call again with replace_cart=true to clear it, after the user agrees.`,
-        { current_restaurant_id: other.restaurant.id },
-      );
-    }
-    await db.delete(schema.cartItems).where(eq(schema.cartItems.userId, user.id));
+    throw new CommerceError(
+      "cart_has_other_restaurant",
+      `Your cart has items from ${other.restaurant.name}. A cart can hold one restaurant; call again with replace_cart=true to clear it, after the user agrees.`,
+      { current_restaurant_id: other.restaurant.id },
+    );
   }
 
-  const existing = other ? undefined : rows.find((r) => r.dish.id === dish.id);
+  const existing = rows.find((r) => r.dish.id === dish.id);
   const newQty = (existing?.item.quantity ?? 0) + quantity;
   assertQuantity(newQty);
   await db

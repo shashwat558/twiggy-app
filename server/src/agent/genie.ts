@@ -5,6 +5,7 @@ import { buildInstructions } from "./prompt.js";
 import { checkPlaceOrder, isAffirmative } from "./confirm.js";
 import { sessionConstraints, sessionDishProblems } from "./session.js";
 import { userText } from "./messages.js";
+import { compactCart, compactMenu, compactSearch } from "./compact.js";
 
 import { languageModel, MAX_RETRIES, MODEL_ID, PRICE_IN_PER_M, PRICE_OUT_PER_M } from "./model.js";
 
@@ -121,6 +122,26 @@ function wrapTools(raw: ToolSet): ToolSet {
       return exec("preview_order", input, opts);
     },
   };
+
+  const compactors: Record<string, (data: any) => string> = {
+    search_restaurants: compactSearch,
+    get_menu: compactMenu,
+    add_to_cart: compactCart,
+    update_cart_item: compactCart,
+    view_cart: compactCart,
+    clear_cart: compactCart,
+  };
+  for (const [name, toText] of Object.entries(compactors)) {
+    const inner = wrapped[name];
+    wrapped[name] = {
+      ...inner,
+      execute: async (input: unknown, opts: unknown) => {
+        const r = (await inner.execute(input, opts)) as CallResult;
+        return r.isError || !r.structuredContent ? r : { ...r, content: [{ type: "text", text: toText(r.structuredContent) }] };
+      },
+    };
+  }
+  delete wrapped.get_profile;
 
   return wrapped as ToolSet;
 }
