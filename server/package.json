@@ -8,11 +8,17 @@
     "start": "node dist/index.js",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx --env-file=../.env src/db/seed.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "chat": "tsx --env-file=../.env scripts/chat-cli.ts"
   },
   "dependencies": {
+    "@ai-sdk/google": "^4.0.149",
+    "@ai-sdk/groq": "^4.0.102",
+    "@ai-sdk/mcp": "^2.0.122",
+    "@ai-sdk/openai-compatible": "^3.0.112",
     "@hono/node-server": "^2.2.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
+    "ai": "^7.1.20",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
     "hono": "^5.0.6",

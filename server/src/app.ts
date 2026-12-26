@@ -5,6 +5,7 @@ import { cors } from "hono/cors";
 import { existsSync } from "node:fs";
 import { api } from "./routes/api.js";
 import { mcp } from "./mcp/route.js";
+import { chat } from "./routes/chat.js";
 
 const app = new Hono();
 app.use("*", logger());
@@ -20,6 +21,7 @@ app.use(
 );
 
 app.get("/api/health", (c) => c.json({ ok: true }));
+app.route("/api/chat", chat);
 app.route("/api", api);
 app.route("/mcp", mcp);
 
