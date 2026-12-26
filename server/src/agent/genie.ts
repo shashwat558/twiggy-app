@@ -6,11 +6,13 @@ import { checkPlaceOrder, isAffirmative } from "./confirm.js";
 import { sessionConstraints, sessionDishProblems } from "./session.js";
 import { userText } from "./messages.js";
 import { compactCart, compactMenu, compactSearch } from "./compact.js";
+import { getPreferences } from "../preferences.js";
 
 import { languageModel, MAX_RETRIES, MODEL_ID, PRICE_IN_PER_M, PRICE_OUT_PER_M } from "./model.js";
 
 export { MODEL_ID };
 export const MAX_STEPS = 12;
+const REMEMBER_INTENT = /\b(remember|always|usually|generally|prefer|from now on|next time|every time|i (really )?(like|love|hate|dislike|enjoy)|i don'?t like|yaad|hamesha)\b/i;
 
 const mcpUrl = () => process.env.MCP_URL ?? `http://127.0.0.1:${process.env.PORT ?? 3000}/mcp`;
 
@@ -141,6 +143,18 @@ function wrapTools(raw: ToolSet): ToolSet {
       },
     };
   }
+  if (t.save_preference) {
+    wrapped.save_preference = {
+      ...t.save_preference,
+      execute: async (input: { note: string }, opts: { messages: ModelMessage[] }) => {
+        const lastUser = [...opts.messages].reverse().map(userText).find((x) => x !== null) ?? "";
+        if (!REMEMBER_INTENT.test(lastUser)) {
+          return errorResult("not_requested", "Only save preferences the user stated in their latest message as a lasting preference.");
+        }
+        return exec("save_preference", input, opts);
+      },
+    };
+  }
   delete wrapped.get_profile;
 
   return wrapped as ToolSet;
@@ -153,8 +167,8 @@ export async function openGenie(user: User, token: string): Promise<GenieSession
     transport: { type: "http", url: mcpUrl(), headers: { authorization: `Bearer ${token}` } },
     clientName: "genie",
   });
-  const tools = wrapTools(await client.tools());
-  return { client, tools, instructions: buildInstructions(user, client.instructions) };
+  const [rawTools, prefs] = await Promise.all([client.tools(), getPreferences(user).catch(() => undefined)]);
+  return { client, tools: wrapTools(rawTools), instructions: buildInstructions(user, client.instructions, prefs) };
 }
 
 export function streamGenie(session: GenieSession, messages: ModelMessage[], onDone?: () => void) {

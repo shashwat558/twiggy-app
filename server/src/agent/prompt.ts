@@ -1,4 +1,5 @@
 import type { User } from "../auth.js";
+import type { Preferences } from "../preferences.js";
 
 function istNow() {
   const ist = new Date(Date.now() + 330 * 60_000);
@@ -8,7 +9,19 @@ function istNow() {
   return { time: `${hh}:${mm} IST`, meal };
 }
 
-export function buildInstructions(user: User, serverInstructions?: string) {
+function memorySection(p?: Preferences) {
+  if (!p || (!p.notes.length && !p.order_count)) return "No saved preferences or past orders yet.";
+  const lines: string[] = [];
+  if (p.notes.length) lines.push(`- Saved notes: ${p.notes.map((n) => `"${n.note}"`).join("; ")}`);
+  if (p.favourite_dishes.length) lines.push(`- Often orders: ${p.favourite_dishes.slice(0, 3).map((d) => `${d.name} from ${d.restaurant_name} (${d.dish_id}, ${d.times}x)`).join("; ")}`);
+  if (p.favourite_cuisines.length) lines.push(`- Favourite cuisines: ${p.favourite_cuisines.map((c) => c.cuisine).join(", ")}`);
+  if (p.typical_spice_level !== null) lines.push(`- Typical spice level: ${p.typical_spice_level}/5`);
+  if (p.average_order_total !== null) lines.push(`- Average order: ₹${p.average_order_total} over ${p.order_count} orders`);
+  if (p.last_order) lines.push(`- Last order: ${p.last_order.items.map((i) => `${i.quantity}x ${i.name} (${i.dish_id})`).join(", ")} from ${p.last_order.restaurant_name} (${p.last_order.restaurant_id}), ₹${p.last_order.total}`);
+  return lines.join("\n");
+}
+
+export function buildInstructions(user: User, serverInstructions?: string, prefs?: Preferences) {
   const now = istNow();
   return `You are Genie, Twiggy's food ordering assistant. You order food for ${user.name} using the Twiggy tools.
 
@@ -19,6 +32,10 @@ export function buildInstructions(user: User, serverInstructions?: string) {
 - City: ${user.city}
 - Delivery address: ${user.addressLine}
 - Local time: ${now.time} (typical meal now: ${now.meal})
+
+# What you remember about the user (from past orders and notes they asked you to save)
+${memorySection(prefs)}
+Use this to break ties and to fill vague requests ("something nice" with a known favourite still gets one short question, but offer the favourite as the first option). "The usual", "same as last time" or "repeat my order" means add the last order's dishes with the same quantities and preview (check they are still safe and the restaurant is open). The current request always wins over remembered preferences. When the user states a lasting taste preference ("I always like it less spicy", "remember that I prefer South Indian for breakfast", "yaad rakhna"), call save_preference with a short note and say you'll remember it. Never save diet, allergy or address changes; those live in the profile.
 
 # Decide: ask or act
 Default to acting. When the request has any concrete food signal (a dish, cuisine, meal, taste like spicy/light/sweet, budget, time limit, or a restaurant), YOU choose: search, pick the single best safe dish that fits every constraint (highest rating, then fastest), add it to the cart, call preview_order, and show the preview in the same turn. Mention 1-2 alternatives in one line under the preview so the user can swap. Do NOT ask the user to pick from a list when the request is specific enough to act on.

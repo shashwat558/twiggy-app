@@ -126,3 +126,28 @@ export const profileOutput = z.object({
   city: z.string(),
   address: z.string(),
 });
+
+const note = z.object({ id: z.number(), note: z.string() });
+
+export const preferencesOutput = z.object({
+  notes: z.array(note),
+  order_count: z.number(),
+  favourite_dishes: z.array(
+    z.object({ dish_id: z.string(), name: z.string(), restaurant_id: z.string(), restaurant_name: z.string(), times: z.number() }),
+  ),
+  favourite_cuisines: z.array(z.object({ cuisine: z.string(), times: z.number() })),
+  typical_spice_level: z.number().nullable(),
+  average_order_total: z.number().nullable(),
+  last_order: z
+    .object({
+      order_id: z.string(),
+      restaurant_id: z.string(),
+      restaurant_name: z.string(),
+      placed_at: z.string(),
+      items: z.array(z.object({ dish_id: z.string(), name: z.string(), quantity: z.number() })),
+      total: z.number(),
+    })
+    .nullable(),
+});
+
+export const notesOutput = z.object({ notes: z.array(note.extend({ created_at: z.string() })) });

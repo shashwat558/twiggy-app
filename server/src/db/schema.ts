@@ -133,3 +133,12 @@ export const orderItems = pgTable("order_items", {
   price: integer("price").notNull(),
   quantity: integer("quantity").notNull(),
 });
+
+export const userNotes = pgTable("user_notes", {
+  id: serial("id").primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  note: text("note").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

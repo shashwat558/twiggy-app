@@ -37,6 +37,9 @@ const ICONS: Record<string, string> = {
   track_order: "🛵",
   cancel_order: "✖️",
   get_order_history: "🕘",
+  get_preferences: "🧠",
+  save_preference: "📝",
+  forget_preference: "🗑️",
 };
 
 function summary(name: string, input: any, data: any): string {
@@ -58,6 +61,11 @@ function summary(name: string, input: any, data: any): string {
     case "track_order":
     case "cancel_order":
       return `${data.order_id} · ${label(String(data.status ?? "").toLowerCase())}`;
+    case "get_preferences":
+      return `${data.notes?.length ?? 0} notes · ${data.order_count ?? 0} past orders`;
+    case "save_preference":
+    case "forget_preference":
+      return `${data.notes?.length ?? 0} saved preferences`;
     case "get_order_history":
       return `${data.orders?.length ?? 0} past orders`;
     default:

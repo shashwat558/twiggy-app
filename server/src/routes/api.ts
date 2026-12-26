@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -7,6 +8,7 @@ import { CommerceError } from "../lib/errors.js";
 import { CITIES, DIETS, normalizeAllergens, normalizeCity, normalizeDiet } from "../lib/profile.js";
 import { bearer, hashPassword, publicProfile, signToken, userFromToken, verifyPassword, type User } from "../auth.js";
 import * as commerce from "../commerce.js";
+import * as prefs from "../preferences.js";
 
 type Env = { Variables: { user: User } };
 
@@ -134,7 +136,8 @@ api.post("/auth/login", async (c) => {
 });
 
 api.use("/me/*", async (c, next) => {
-  c.set("user", await userFromToken(bearer(c.req.header("authorization"))));
+  const fromQuery = c.req.method === "GET" && c.req.path.endsWith("/events") ? c.req.query("token") : undefined;
+  c.set("user", await userFromToken(bearer(c.req.header("authorization")) ?? fromQuery));
   await next();
 });
 api.use("/me", async (c, next) => {
@@ -237,3 +240,42 @@ api.get("/me/orders", async (c) => c.json(await commerce.listOrders(c.get("user"
 api.get("/me/orders/:id", async (c) => c.json(await commerce.trackOrder(c.get("user"), c.req.param("id"))));
 
 api.post("/me/orders/:id/cancel", async (c) => c.json(await commerce.cancelOrder(c.get("user"), c.req.param("id"))));
+
+api.get("/me/preferences", async (c) => c.json(await prefs.getPreferences(c.get("user"))));
+
+api.post("/me/preferences/notes", async (c) => {
+  const p = await body(c, z.object({ note: z.string() }));
+  return c.json(await prefs.saveNote(c.get("user"), p.note), 201);
+});
+
+api.delete("/me/preferences/notes/:id", async (c) => c.json(await prefs.deleteNote(c.get("user"), Number(c.req.param("id")))));
+
+const TERMINAL = new Set(["DELIVERED", "CANCELLED"]);
+const STREAM_MAX_MS = 30 * 60_000;
+
+api.get("/me/orders/:id/events", async (c) => {
+  const user = c.get("user");
+  const first = await commerce.trackOrder(user, c.req.param("id"));
+  return streamSSE(c, async (stream) => {
+    let aborted = false;
+    stream.onAbort(() => {
+      aborted = true;
+    });
+    const started = Date.now();
+    let order = first;
+    let last = "";
+    let ticks = 0;
+    while (!aborted && Date.now() - started < STREAM_MAX_MS) {
+      const key = `${order.status}|${order.history.length}`;
+      if (key !== last) {
+        await stream.writeSSE({ event: "order", data: JSON.stringify(order) });
+        last = key;
+      } else if (++ticks % 15 === 0) {
+        await stream.writeSSE({ event: "ping", data: "{}" });
+      }
+      if (TERMINAL.has(order.status)) break;
+      await stream.sleep(1000);
+      order = await commerce.trackOrder(user, first.order_id);
+    }
+  });
+});

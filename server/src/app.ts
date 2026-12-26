@@ -8,7 +8,7 @@ import { mcp } from "./mcp/route.js";
 import { chat } from "./routes/chat.js";
 
 const app = new Hono();
-app.use("*", logger());
+app.use("*", logger((line, ...rest) => console.log(line.replace(/([?&]token=)[^&\s]+/g, "$1***"), ...rest)));
 app.use("/api/*", cors());
 app.use(
   "/mcp",

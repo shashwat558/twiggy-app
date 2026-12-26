@@ -4,6 +4,7 @@ import type { User } from "../auth.js";
 import { CommerceError } from "../lib/errors.js";
 import { HIGH_VALUE_THRESHOLD } from "../lib/guardrails.js";
 import * as commerce from "../commerce.js";
+import * as prefs from "../preferences.js";
 import * as out from "./schemas.js";
 
 export const SERVER_INSTRUCTIONS = `Twiggy food delivery tools for one signed-in user. The user's diet, allergens, city and delivery address come from their profile and are enforced by the server.
@@ -217,6 +218,52 @@ export function buildMcpServer(user: User) {
       annotations: readOnly,
     },
     async ({ limit }) => run(() => commerce.listOrders(user, limit)),
+  );
+
+  server.registerTool(
+    "get_preferences",
+    {
+      title: "Remembered preferences",
+      description:
+        "What Genie knows about the user's taste: saved notes, favourite dishes and cuisines from past orders, typical spice level, average spend and the last order. Use it for 'the usual', 'same as last time' or vague requests.",
+      inputSchema: {},
+      outputSchema: out.preferencesOutput,
+      annotations: readOnly,
+    },
+    async () => run(() => prefs.getPreferences(user)),
+  );
+
+  server.registerTool(
+    "save_preference",
+    {
+      title: "Remember a preference",
+      description:
+        "Save a lasting taste preference the user stated themselves (e.g. 'likes food less oily', 'prefers South Indian for breakfast'). Diet, allergies and address are profile settings and are refused here.",
+      inputSchema: { note: z.string().min(3).max(200).describe("The preference in a short sentence") },
+      outputSchema: out.notesOutput,
+      annotations: write,
+    },
+    async ({ note }) =>
+      run(async () => {
+        const r = await prefs.saveNote(user, note);
+        return { notes: r.notes };
+      }),
+  );
+
+  server.registerTool(
+    "forget_preference",
+    {
+      title: "Forget a preference",
+      description: "Delete one saved preference by id, or all of them when id is omitted.",
+      inputSchema: { id: z.number().int().optional() },
+      outputSchema: out.notesOutput,
+      annotations: { ...write, destructiveHint: true },
+    },
+    async ({ id }) =>
+      run(async () => {
+        const r = await prefs.deleteNote(user, id);
+        return { notes: r.notes };
+      }),
   );
 
   return server;

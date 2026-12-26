@@ -14,7 +14,7 @@ const SUGGESTIONS = [
   "Kuch halka sa khana hai, budget ₹250",
 ];
 
-const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "view_cart", "place_order", "cancel_order", "track_order"]);
+const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart", "view_cart", "place_order", "cancel_order", "track_order", "save_preference", "forget_preference"]);
 
 const isTool = (p: any): p is ToolPart => p.type === "dynamic-tool" || p.type.startsWith("tool-");
 

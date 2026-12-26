@@ -59,7 +59,7 @@ describe("MCP server", () => {
     const c = await client(await token({ diet: "veg", city: "Bengaluru" }));
     const { tools } = await c.listTools();
     const names = tools.map((t) => t.name);
-    for (const n of ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order", "track_order", "cancel_order"]) {
+    for (const n of ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order", "track_order", "cancel_order", "get_preferences", "save_preference"]) {
       expect(names).toContain(n);
     }
     for (const t of tools) {

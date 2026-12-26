@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelMessage } from "ai";
 import { checkPlaceOrder, isAffirmative } from "../src/agent/confirm.js";
 import { sessionConstraints, sessionDishProblems } from "../src/agent/session.js";
+import { buildInstructions } from "../src/agent/prompt.js";
 
 const user = (text: string): ModelMessage => ({ role: "user", content: text });
 const assistant = (text: string): ModelMessage => ({ role: "assistant", content: text });
@@ -88,5 +89,28 @@ describe("chat constraints", () => {
     expect(sessionDishProblems({ veg_type: "veg", jain_friendly: false, allergens: ["soy"] }, c)).toHaveLength(1);
     expect(sessionDishProblems({ veg_type: "nonveg", jain_friendly: false, allergens: [] }, c)).toHaveLength(1);
     expect(sessionDishProblems({ veg_type: "veg", jain_friendly: false, allergens: [] }, c)).toHaveLength(0);
+  });
+});
+
+describe("memory in instructions", () => {
+  const u = { name: "Asha", diet: "veg", allergens: [], budget: 500, city: "Pune", addressLine: "Kothrud" } as any;
+
+  it("says when there is nothing remembered", () => {
+    expect(buildInstructions(u)).toMatch(/No saved preferences or past orders yet/);
+  });
+
+  it("includes notes, favourites and the last order", () => {
+    const text = buildInstructions(u, undefined, {
+      notes: [{ id: 1, note: "likes it less oily" }],
+      order_count: 3,
+      favourite_dishes: [{ dish_id: "D0001", name: "Masala Dosa", restaurant_id: "R001", restaurant_name: "Chaat Hub 1", times: 4 }],
+      favourite_cuisines: [{ cuisine: "South Indian", times: 3 }],
+      typical_spice_level: 2.5,
+      average_order_total: 320,
+      last_order: { order_id: "ORD-1", restaurant_id: "R001", restaurant_name: "Chaat Hub 1", placed_at: "", items: [{ dish_id: "D0001", name: "Masala Dosa", quantity: 2 }], total: 600 },
+    });
+    expect(text).toContain('"likes it less oily"');
+    expect(text).toContain("Masala Dosa from Chaat Hub 1 (D0001, 4x)");
+    expect(text).toContain("Last order: 2x Masala Dosa (D0001) from Chaat Hub 1 (R001), ₹600");
   });
 });

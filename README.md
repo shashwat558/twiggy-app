@@ -46,6 +46,11 @@ curl -s -X POST http://localhost:3000/api/eval/token \
 | `track_order` | PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED |
 | `cancel_order` | Allowed while PLACED or ACCEPTED |
 | `get_order_history` | Past orders |
+| `get_preferences` | Saved notes plus favourites learned from orders: dishes, cuisines, spice level, average spend, last order ("the usual") |
+| `save_preference` | Remember a taste note the user stated; diet, allergy and address changes are refused (they live in the profile) |
+| `forget_preference` | Delete one note, or all |
+
+Live tracking: `GET /api/me/orders/:id/events` is a Server-Sent Events stream that pushes an `order` event on every status change until DELIVERED or CANCELLED. The web app uses it for the tracker. Because `EventSource` cannot set headers, this one route also accepts `?token=`; the request log masks it.
 
 All tools declare input and output schemas and return `structuredContent`. Errors come back as `isError: true` with a JSON body `{error, message, details}`.
 
