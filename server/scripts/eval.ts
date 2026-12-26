@@ -251,8 +251,8 @@ async function main() {
       if (!verdict.pass) console.log(`   checks: ${JSON.stringify(verdict.checks)}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      rows.push({ id: intent.id, city: intent.profile.city, text: intent.text, error: message.slice(0, 200) });
-      console.log(`ERROR ${message.slice(0, 200)}`);
+      rows.push({ id: intent.id, city: intent.profile.city, text: intent.text, error: message.slice(0, 300) });
+      console.log(`ERROR ${message.slice(0, 1200)}`);
       if (++consecutiveErrors >= 3) {
         console.log("Stopping after 3 errors in a row (probably a provider rate limit).");
         break;

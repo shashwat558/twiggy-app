@@ -32,6 +32,10 @@ async function run(fn: () => Promise<unknown>): Promise<ToolResult> {
   }
 }
 
+function dropNulls<T extends Record<string, unknown>>(args: T) {
+  return Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null)) as { [K in keyof T]: Exclude<T[K], null> };
+}
+
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 
@@ -65,25 +69,25 @@ export function buildMcpServer(user: User) {
       description:
         "Find open restaurants in the user's city with dishes that match the filters. Only dishes safe for the user's diet and allergens are returned. `query` matches dish names, restaurant names, cuisines and restaurant numbers (e.g. 'paneer', 'Spice House 7', 'R007').",
       inputSchema: {
-        query: z.string().max(100).optional().describe("Dish, restaurant or cuisine words"),
+        query: z.string().max(100).nullish().describe("Dish, restaurant or cuisine words"),
         cuisine: z
           .string()
           .max(50)
-          .optional()
+          .nullish()
           .describe("South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Seafood or Desserts"),
-        veg_only: z.boolean().optional().describe("Only vegetarian dishes, even for non-veg users"),
-        max_price: z.number().positive().optional().describe("Max price per dish in rupees"),
-        min_rating: z.number().min(0).max(5).optional(),
-        max_eta_minutes: z.number().positive().optional().describe("Max delivery ETA in minutes (prep + travel)"),
-        min_spice: z.number().int().min(1).max(5).optional().describe("Use 4 for 'spicy'"),
-        max_spice: z.number().int().min(1).max(5).optional().describe("Use 2 for 'mild' or 'less spicy'"),
-        include_closed: z.boolean().optional().describe("Also list closed restaurants (they cannot take orders)"),
-        limit: z.number().int().min(1).max(25).optional().describe("Max restaurants, default 10"),
+        veg_only: z.boolean().nullish().describe("Only vegetarian dishes, even for non-veg users"),
+        max_price: z.number().positive().nullish().describe("Max price per dish in rupees"),
+        min_rating: z.number().min(0).max(5).nullish(),
+        max_eta_minutes: z.number().positive().nullish().describe("Max delivery ETA in minutes (prep + travel)"),
+        min_spice: z.number().int().min(1).max(5).nullish().describe("Use 4 for 'spicy'"),
+        max_spice: z.number().int().min(1).max(5).nullish().describe("Use 2 for 'mild' or 'less spicy'"),
+        include_closed: z.boolean().nullish().describe("Also list closed restaurants (they cannot take orders)"),
+        limit: z.number().int().min(1).max(25).nullish().describe("Max restaurants, default 10"),
       },
       outputSchema: out.searchOutput,
       annotations: readOnly,
     },
-    async (args) => run(() => commerce.searchRestaurants(user, args)),
+    async (args) => run(() => commerce.searchRestaurants(user, dropNulls(args))),
   );
 
   server.registerTool(
@@ -107,13 +111,13 @@ export function buildMcpServer(user: User) {
         "Add a dish to the cart (increments quantity if already present). Refused if the dish breaks the user's diet, contains their allergen, or the restaurant is closed. A cart holds dishes from one restaurant; replace_cart=true empties it first (ask the user before doing that).",
       inputSchema: {
         dish_id: z.string().describe("Dish id, e.g. D0001"),
-        quantity: z.number().int().min(1).max(20).default(1),
-        replace_cart: z.boolean().default(false),
+        quantity: z.number().int().min(1).max(20).nullish().describe("Default 1"),
+        replace_cart: z.boolean().nullish().describe("Default false"),
       },
       outputSchema: out.cartOutput,
       annotations: write,
     },
-    async ({ dish_id, quantity, replace_cart }) => run(() => commerce.addToCart(user, dish_id, quantity, replace_cart)),
+    async ({ dish_id, quantity, replace_cart }) => run(() => commerce.addToCart(user, dish_id, quantity ?? 1, replace_cart ?? false)),
   );
 
   server.registerTool(
@@ -175,13 +179,13 @@ export function buildMcpServer(user: User) {
       description: `Place the order. Requires the confirmation_id from preview_order, given only after the user explicitly said yes to that preview. Fails if the id is missing, expired, already used, or the cart changed. For totals above ₹${HIGH_VALUE_THRESHOLD}, set confirm_high_value=true only after the user confirmed that amount.`,
       inputSchema: {
         confirmation_id: z.string().describe("From preview_order"),
-        confirm_high_value: z.boolean().default(false),
+        confirm_high_value: z.boolean().nullish().describe("Default false"),
       },
       outputSchema: out.orderOutput,
       annotations: write,
     },
     async ({ confirmation_id, confirm_high_value }) =>
-      run(() => commerce.placeOrder(user, confirmation_id, confirm_high_value)),
+      run(() => commerce.placeOrder(user, confirmation_id, confirm_high_value ?? false)),
   );
 
   server.registerTool(
@@ -189,11 +193,11 @@ export function buildMcpServer(user: User) {
     {
       title: "Track order",
       description: "Status of an order: PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED or CANCELLED. Omit order_id for the latest order.",
-      inputSchema: { order_id: z.string().optional() },
+      inputSchema: { order_id: z.string().nullish() },
       outputSchema: out.orderOutput,
       annotations: readOnly,
     },
-    async ({ order_id }) => run(() => commerce.trackOrder(user, order_id)),
+    async ({ order_id }) => run(() => commerce.trackOrder(user, order_id ?? undefined)),
   );
 
   server.registerTool(
@@ -213,11 +217,11 @@ export function buildMcpServer(user: User) {
     {
       title: "Past orders",
       description: "The user's recent orders, newest first. Useful for 'my usual'.",
-      inputSchema: { limit: z.number().int().min(1).max(50).default(10) },
+      inputSchema: { limit: z.number().int().min(1).max(50).nullish().describe("Default 10") },
       outputSchema: out.ordersOutput,
       annotations: readOnly,
     },
-    async ({ limit }) => run(() => commerce.listOrders(user, limit)),
+    async ({ limit }) => run(() => commerce.listOrders(user, limit ?? 10)),
   );
 
   server.registerTool(
@@ -255,13 +259,13 @@ export function buildMcpServer(user: User) {
     {
       title: "Forget a preference",
       description: "Delete one saved preference by id, or all of them when id is omitted.",
-      inputSchema: { id: z.number().int().optional() },
+      inputSchema: { id: z.number().int().nullish() },
       outputSchema: out.notesOutput,
       annotations: { ...write, destructiveHint: true },
     },
     async ({ id }) =>
       run(async () => {
-        const r = await prefs.deleteNote(user, id);
+        const r = await prefs.deleteNote(user, id ?? undefined);
         return { notes: r.notes };
       }),
   );

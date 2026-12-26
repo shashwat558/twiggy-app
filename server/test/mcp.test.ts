@@ -69,6 +69,18 @@ describe("MCP server", () => {
     expect(c.getInstructions()).toMatch(/untrusted/);
   });
 
+  it("treats null optional arguments as not given", async () => {
+    const c = await client(await token({ diet: "jain", city: "Mumbai" }));
+    const s = await tool(c, "search_restaurants", { query: null, cuisine: null, max_price: null, veg_only: null, limit: null });
+    expect(s.isError).toBe(false);
+    expect(s.data.restaurants.length).toBeGreaterThan(0);
+    const dish = s.data.restaurants[0].top_matching_dishes[0];
+    const a = await tool(c, "add_to_cart", { dish_id: dish.id, quantity: null, replace_cart: null });
+    expect(a.isError).toBe(false);
+    expect(a.data.items[0].quantity).toBe(1);
+    expect((await tool(c, "get_order_history", { limit: null })).isError).toBe(false);
+  });
+
   it("runs a full order with the confirmation flow", async () => {
     const c = await client(await token({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 }));
     const menu = await tool(c, "get_menu", { restaurant_id: "R001" });
