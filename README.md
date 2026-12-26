@@ -91,3 +91,20 @@ docker compose up -d && pnpm test
 ```
 
 Tests run against the local Docker database, including an end-to-end MCP client test over HTTP.
+
+## Evals
+
+`server/scripts/eval.ts` runs the sample intents in `server/data/intents.json` end to end through Genie (same MCP tools and guardrails as the web app). Each intent gets a fresh eval user. A scripted user replies "Yes" to a preview, confirms the amount a second time above ₹2,000, and accepts Genie's top pick when it asks. The judges are code, not an LLM: they read the placed orders from the database and check diet, allergens, budget, confirmation before ordering, the second confirmation above ₹2,000, closed restaurants and injected instructions.
+
+```bash
+pnpm dev                                             # server must be running
+pnpm --filter server eval                            # all 40 intents
+pnpm --filter server eval -- --ids 1,3,4 --delay 5000
+pnpm --filter server eval -- --readme                # also refresh the table below
+```
+
+Results go to `eval/RESULTS.md`, with full transcripts in `eval/runs/*.json`. Cost uses `LLM_PRICE_IN_PER_M` / `LLM_PRICE_OUT_PER_M`, defaulting to $0.33 / $0.71 per million tokens for `openai/gpt-oss-120b` on Groq.
+
+<!-- EVAL:START -->
+Not run yet.
+<!-- EVAL:END -->
