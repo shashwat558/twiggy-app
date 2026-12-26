@@ -123,7 +123,7 @@ function wrapTools(raw: ToolSet): ToolSet {
     },
   };
 
-  const compactors: Record<string, (data: any) => string> = {
+  const compactors: Record<string, (data: any, input: any) => string> = {
     search_restaurants: compactSearch,
     get_menu: compactMenu,
     add_to_cart: compactCart,
@@ -137,7 +137,7 @@ function wrapTools(raw: ToolSet): ToolSet {
       ...inner,
       execute: async (input: unknown, opts: unknown) => {
         const r = (await inner.execute(input, opts)) as CallResult;
-        return r.isError || !r.structuredContent ? r : { ...r, content: [{ type: "text", text: toText(r.structuredContent) }] };
+        return r.isError || !r.structuredContent ? r : { ...r, content: [{ type: "text", text: toText(r.structuredContent, input) }] };
       },
     };
   }
@@ -172,27 +172,43 @@ export function streamGenie(session: GenieSession, messages: ModelMessage[], onD
 
 export async function runGenieTurn(session: GenieSession, messages: ModelMessage[]) {
   const started = Date.now();
-  const result = await generateText({
-    model: languageModel(),
-    maxRetries: MAX_RETRIES,
-    instructions: session.instructions,
-    messages,
-    tools: session.tools,
-    stopWhen: isStepCount(MAX_STEPS),
-  });
-  const toolCalls = result.steps.flatMap((s) =>
-    s.toolCalls.map((c) => {
-      const res = s.toolResults.find((r) => r.toolCallId === c.toolCallId) as any;
-      return { name: c.toolName, input: c.input, output: res?.output };
-    }),
-  );
+  const responseMessages: ModelMessage[] = [];
+  const toolCalls: { name: string; input: unknown; output: unknown }[] = [];
+  let text = "";
+  let inputTokens = 0;
+  let outputTokens = 0;
+  for (let attempt = 0; attempt < 2 && !text.trim(); attempt++) {
+    const result = await generateText({
+      model: languageModel(),
+      maxRetries: MAX_RETRIES,
+      instructions: session.instructions,
+      messages: [...messages, ...responseMessages],
+      tools: session.tools,
+      stopWhen: isStepCount(MAX_STEPS),
+    });
+    for (const s of result.steps) {
+      for (const c of s.toolCalls) {
+        const res = s.toolResults.find((r) => r.toolCallId === c.toolCallId) as any;
+        toolCalls.push({ name: c.toolName, input: c.input, output: res?.output });
+      }
+    }
+    responseMessages.push(...(result.responseMessages as ModelMessage[]).filter((m) => !(m.role === "assistant" && isEmptyAssistant(m))));
+    text = result.text;
+    inputTokens += result.totalUsage.inputTokens ?? 0;
+    outputTokens += result.totalUsage.outputTokens ?? 0;
+  }
   return {
-    text: result.text,
-    responseMessages: result.responseMessages as ModelMessage[],
+    text,
+    responseMessages,
     toolCalls,
-    usage: result.totalUsage,
+    usage: { inputTokens, outputTokens },
     latencyMs: Date.now() - started,
   };
+}
+
+function isEmptyAssistant(m: ModelMessage) {
+  if (typeof m.content === "string") return !m.content.trim();
+  return m.content.every((p) => p.type === "reasoning" || (p.type === "text" && !p.text.trim()));
 }
 
 export function costUsd(usage: Pick<LanguageModelUsage, "inputTokens" | "outputTokens">) {

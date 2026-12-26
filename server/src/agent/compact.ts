@@ -14,8 +14,9 @@ function restaurantHeader(r: any) {
   return `${r.id} ${r.name} | ${r.cuisine} | ★${r.rating} | ${status} | ${r.travel_minutes} min travel${flag}`;
 }
 
-export function compactSearch(data: any) {
+export function compactSearch(data: any, input: { query?: string } = {}) {
   const rs = data.restaurants.slice(0, MAX_RESTAURANTS);
+  const nums = (input.query?.match(/\d+/g) ?? []).map(Number);
   const lines = [
     `Search in ${data.city}: ${data.total_restaurants} restaurants with safe matching dishes (showing ${rs.length}).`,
     `Dishes unsafe for the user's diet/allergens hidden: ${data.dishes_hidden_for_your_diet_or_allergens}.`,
@@ -23,6 +24,9 @@ export function compactSearch(data: any) {
   ];
   for (const r of rs) {
     lines.push("", restaurantHeader(r));
+    if (nums.includes(Number(r.id.slice(1))) && !r.name.toLowerCase().includes(String(input.query).toLowerCase())) {
+      lines.push(`  (Matched "${input.query}" by restaurant number ${Number(r.id.slice(1))}; the listed name is ${r.name}. Treat it as the restaurant the user meant and say so.)`);
+    }
     for (const d of r.top_matching_dishes.slice(0, MAX_DISHES)) lines.push(`  ${dishLine(d)}`);
     if (r.matching_dish_count > MAX_DISHES) lines.push(`  (+${r.matching_dish_count - MAX_DISHES} more: use get_menu ${r.id})`);
   }
