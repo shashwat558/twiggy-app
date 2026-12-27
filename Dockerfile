@@ -15,4 +15,4 @@ COPY --from=build /app /app
 ENV NODE_ENV=production
 EXPOSE 3000
 WORKDIR /app/server
-CMD ["node", "dist/index.js"]
+CMD ["sh", "-c", "npx drizzle-kit push --force && npx tsx src/db/seed.ts --if-empty && node dist/index.js"]

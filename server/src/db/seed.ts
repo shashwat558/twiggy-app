@@ -36,6 +36,15 @@ const load = <T>(file: string): T => JSON.parse(readFileSync(join(dataDir, file)
 const rawRestaurants = load<RawRestaurant[]>("restaurants.json");
 const rawDishes = load<RawDish[]>("dishes.json");
 
+if (process.argv.includes("--if-empty")) {
+  const [{ n }] = await sql`select count(*)::int as n from restaurants`;
+  if (n > 0) {
+    console.log(`Database already has ${n} restaurants, skipping seed`);
+    await sql.end();
+    process.exit(0);
+  }
+}
+
 await db.transaction(async (tx) => {
   await tx.delete(schema.orderItems);
   await tx.delete(schema.orders);
